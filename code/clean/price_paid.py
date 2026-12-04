@@ -1,7 +1,7 @@
 from utils import *
 
 
-def load_data(data_folder):
+def load_data(data_folder, **read_options):
     price_paid_file = os.path.join(data_folder, "raw", "hmlr", "pp-complete.csv")
     return pd.read_csv(
         price_paid_file,
@@ -24,6 +24,7 @@ def load_data(data_folder):
             "ppd_category",
             "record_status",
         ],
+        **read_options,
     )
 
 
@@ -165,8 +166,16 @@ def clean_price_paid(data_folder):
 
 def update_price_paid(data_folder):
     print("Updating price data.")
-    price_paid = load_data(data_folder)
-    price_paid = select_sample(price_paid, main_sample=True)
+    # Filter each chunk before combining, keeping duplicate checks across the full sample.
+    with load_data(
+        data_folder, chunksize=250_000, dtype={"street_number": str, "flat_number": str},
+    ) as chunks:
+        price_paid = pd.concat(
+            chunk.loc[(chunk["type"] == "F") & (chunk["tenure"] == "L")] for chunk in chunks
+        )
+    if price_paid.empty:
+        raise ValueError("The Price Paid Data file contains no leasehold-flat transactions")
+    price_paid = select_sample(price_paid)
     price_paid = drop_duplicates(price_paid)
     price_paid = create_merge_keys(price_paid)
 

@@ -55,6 +55,22 @@ Updates to HMLR data can be found at the following links:
 1. Lease Data: https://use-land-property-data.service.gov.uk/datasets/leases
 2. Price Data: https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads
 
+### Six-month website releases
+
+Run the release job locally in the Python environment used for research. The original data and at least one completed update must be available on disk. The job selects the latest full Registered Leases snapshot and the most recent completed research update before it. It also fetches the complete Price Paid CSV and the Bank of England's monthly nominal and real gilt archives. Each release uses several gigabytes of inputs and additional disk space for the estimates and intermediate files.
+
+1. Obtain an [HM Land Registry API key with access to Registered Leases](https://use-land-property-data.service.gov.uk/api-information). On macOS, save it as a generic password named `ystar-hmlr-api` in your login Keychain. In other environments, provide it through the process environment as `HMLR_API_KEY`.
+2. Give Git write access to the website checkout's `origin` using your usual Git credential helper or SSH key. Set `user.name` and `user.email` in the website checkout or Git's global configuration.
+3. From the research checkout, check the licensed catalogue and previous release with `python code/run_release.py --check`. Run the job with `python code/run_release.py --publish`. If using Conda, activate the `ystar` environment first.
+
+The default paths are `data/ystar-data/data` and the sibling `ystar-website` checkout. Override them with `--data-root` and `--website`. A run without `--publish` produces research results locally. Schedule the publishing command each June and December on the machine that holds the data.
+
+The publisher builds in a temporary checkout and commits the monthly aggregate CSV, the generated page and the chart images to the website's `main` branch. On an empty origin it also installs the website sources from the sibling checkout. A failed publication can be retried with the same command, which reuses a completed research release. HMLR source data, working datasets and credentials remain local.
+
+Contains HM Land Registry data © Crown copyright and database right 2021. This data is licensed under the Open Government Licence v3.0. The comparison series uses the [Bank of England's monthly government liability curves](https://www.bankofengland.co.uk/statistics/yield-curves).
+
+Run the release tests with `python -m unittest discover -s tests -v`. The test push goes to a temporary local Git repository.
+
 ## Computation requirements
 
 All Python packages can be found in the anaconda environemnt, `environment.yml`

@@ -1,30 +1,28 @@
+import argparse
+import time
 from pathlib import Path
 
 from analysis.update_figures import make_update_figures
-from clean.price_paid import *
-from clean.leases import *
-from clean.merge_hmlr import *
-from clean.rsi import *
-from clean.finalize_experiments import *
-from clean.additional_datasets import *
-from clean.output_final_data import *
+from clean.additional_datasets import make_timeseries
+from clean.clean_interest_rates import get_boe_interest_rates
+from clean.finalize_experiments import update_create_experiments
+from clean.leases import find_full_lease_snapshot, update_leases
+from clean.merge_hmlr import update_hmlr_merge
+from clean.output_final_data import output_dta
+from clean.price_paid import update_price_paid
+from clean.rsi import update_rsi
 
-if __name__ == "__main__":
-    root = "../data/ystar-data/data"
-    # data_folder = f"{root}/update_03_12_24"
-    # original_data_folder = f"{root}/original"
-    # prev_data_folder = original_data_folder
 
-    # data_folder = f"{root}/update_15_06_25"
-    # original_data_folder = f"{root}/original"
-    # prev_data_folder = f"{root}/update_03_12_24"
+DATA_ROOT = Path(__file__).resolve().parents[1] / "data" / "ystar-data" / "data"
 
-    data_folder = f"{root}/update_03_12_26"
-    original_data_folder = f"{root}/original"
-    prev_data_folder = f"{root}/update_27_02_26"
 
+def run_update(data_folder, original_data_folder, prev_data_folder, *, refresh_rates=False):
     find_full_lease_snapshot(data_folder)
     find_full_lease_snapshot(prev_data_folder)
+    for folder in ("clean", "working"):
+        (Path(data_folder) / folder).mkdir(exist_ok=True)
+    if refresh_rates:
+        get_boe_interest_rates(data_folder)
 
     # Clean price
     update_price_paid(data_folder)
@@ -61,3 +59,13 @@ if __name__ == "__main__":
     if not rates_file.is_file():
         rates_file = Path(original_data_folder) / "clean" / "uk_interest_rates.dta"
     make_update_figures(data_folder, rates_file)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the housing-yield research update.")
+    parser.add_argument("--update-dir", type=Path, default=DATA_ROOT / "update_03_12_26")
+    parser.add_argument("--original-dir", type=Path, default=DATA_ROOT / "original")
+    parser.add_argument("--previous-dir", type=Path, default=DATA_ROOT / "update_27_02_26")
+    parser.add_argument("--refresh-rates", action="store_true")
+    args = parser.parse_args()
+    run_update(args.update_dir, args.original_dir, args.previous_dir, refresh_rates=args.refresh_rates)
