@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from utils import *
 
 text_to_num = {
@@ -817,28 +819,25 @@ def clean_leases(data_folder):
     all_leases.to_pickle(os.path.join(data_folder, "working", "lease_data.p"))
 
 
+def find_full_lease_snapshot(data_folder):
+    folder = Path(data_folder) / "raw" / "hmlr"
+    snapshots = sorted(folder.glob("LEASES_FULL_*.csv"))
+    if not snapshots:
+        raise FileNotFoundError(
+            f"Expected a complete LEASES_FULL_YYYY_MM.csv snapshot in {folder}. "
+            "A LEASES_COU file contains one month of changes."
+        )
+    snapshot = snapshots[-1]
+    columns = {name.strip().casefold() for name in pd.read_csv(snapshot, nrows=0).columns}
+    if "change indicator" in columns or not {"associated property description id", "term"} <= columns:
+        raise ValueError(f"{snapshot} does not have the columns of a complete lease snapshot")
+    return snapshot
+
+
 def update_leases(data_folder, prev_data_folder):
-    # Select new leases
     print("Loading lease data.")
-
-    data_folder_path = os.path.join(data_folder, "raw", "hmlr")
-    prev_data_folder_path = os.path.join(prev_data_folder, "raw", "hmlr")
-
-    new_leases_file = [
-        file for file in sorted(os.listdir(data_folder_path)) if "LEASES_FULL_" in file
-    ][-1]
-    old_leases_file = [
-        file
-        for file in sorted(os.listdir(prev_data_folder_path))
-        if "LEASES_FULL_" in file
-    ][-1]
-
-    new_leases = rename_columns(
-        pd.read_csv(os.path.join(data_folder_path, new_leases_file))
-    )
-    old_leases = rename_columns(
-        pd.read_csv(os.path.join(prev_data_folder_path, old_leases_file))
-    )
+    new_leases = rename_columns(pd.read_csv(find_full_lease_snapshot(data_folder)))
+    old_leases = rename_columns(pd.read_csv(find_full_lease_snapshot(prev_data_folder)))
     new_leases = get_new_leases(old_leases, new_leases)
 
     # Extract terms + clean

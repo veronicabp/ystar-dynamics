@@ -1,29 +1,16 @@
-from utils import *
+from pathlib import Path
+
+import pandas as pd
 
 
-def read_and_append(file1, file2, data_folder, subfolder, sheet="4. spot curve"):
-    """
-    Reads two Excel files and appends their data into a single DataFrame.
-    Args:
-        file1 (str): Name of the first Excel file.
-        file2 (str): Name of the second Excel file.
-        data_folder (str): Path to the folder containing the data files.
-        subfolder (str): Subfolder within the data folder where the files are located.
-        sheet (str): Name of the sheet to read from the Excel files.
-    Returns:
-        pd.DataFrame: A DataFrame containing the concatenated data from both files.
-    """
-    df1 = pd.read_excel(
-        os.path.join(data_folder, "raw", "boe", subfolder, file1),
-        sheet_name=sheet,
-        skiprows=3,
-    )
-    df2 = pd.read_excel(
-        os.path.join(data_folder, "raw", "boe", subfolder, file2),
-        sheet_name=sheet,
-        skiprows=3,
-    )
-    return pd.concat([df1, df2], ignore_index=True)
+def read_curve_workbooks(data_folder, subfolder):
+    """Read the month-end spot curve from each workbook in a Bank of England archive."""
+    folder = Path(data_folder) / "raw" / "boe" / subfolder
+    workbooks = sorted(folder.glob("GLC * month end data_*.xlsx"))
+    if not workbooks:
+        raise FileNotFoundError(f"No Bank of England month-end workbooks in {folder}")
+    frames = [pd.read_excel(path, sheet_name="4. spot curve", skiprows=3) for path in workbooks]
+    return pd.concat(frames, ignore_index=True)
 
 
 def clean_boe_data(df, tag=""):
@@ -47,9 +34,7 @@ def clean_boe_data(df, tag=""):
         + [f"uk{y}y{tag}" for y in desired_years if f"uk{y}y{tag}" in df.columns]
     ].copy()
 
-    df.dropna(subset=["date"], inplace=True)
-
-    return df
+    return df.dropna(subset=["date"]).drop_duplicates(subset=["date"], keep="last")
 
 
 def get_boe_interest_rates(data_folder):
@@ -62,23 +47,13 @@ def get_boe_interest_rates(data_folder):
     # ------------------------------------------------------------------------------
     # 1. Nominal interest rates
     # ------------------------------------------------------------------------------
-    nominal_raw = read_and_append(
-        "GLC Nominal month end data_1970 to 2015.xlsx",
-        "GLC Nominal month end data_2016 to present.xlsx",
-        data_folder,
-        "glcnominalmonthedata",
-    )
+    nominal_raw = read_curve_workbooks(data_folder, "glcnominalmonthedata")
     nominal_df = clean_boe_data(nominal_raw)
 
     # ------------------------------------------------------------------------------
     # 2. Real interest rates
     # ------------------------------------------------------------------------------
-    real_raw = read_and_append(
-        "GLC Real month end data_1979 to 2015.xlsx",
-        "GLC Real month end data_2016 to present.xlsx",
-        data_folder,
-        "glcrealmonthedata",
-    )
+    real_raw = read_curve_workbooks(data_folder, "glcrealmonthedata")
     real_df = clean_boe_data(real_raw, tag="_real")
     merged = pd.merge(nominal_df, real_df, on="date", how="outer")  # or "inner"
     merged["year"] = merged["date"].dt.year
@@ -118,5 +93,5 @@ def get_boe_interest_rates(data_folder):
     )
 
     merged.to_stata(
-        os.path.join(data_folder, "clean", "uk_interest_rates.dta"), write_index=False
+        Path(data_folder) / "clean" / "uk_interest_rates.dta", write_index=False
     )
